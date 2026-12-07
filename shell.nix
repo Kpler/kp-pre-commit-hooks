@@ -2,9 +2,9 @@
 # cf https://github.com/Kpler/ct-webserver#option-2-using-nix
 let
   nixpkgs = builtins.fetchTarball {
-    name   = "nixos-24.05-20240621";
-    url    = "https://github.com/NixOS/nixpkgs/archive/dd457de7e08c.tar.gz";
-    sha256 = "1kpamwmvs5xrmjgl3baxphmm69i0qydvgvk1n1c582ii4bdnzky0";
+    name   = "nixos-26.11";
+    url    = "https://github.com/NixOS/nixpkgs/archive/dd3cfcafd3168dacca0c76edcb40f60247041ade.tar.gz";
+    sha256 = "10nsp2fbam3imvd36mb2h47ma0ysj963z0ipgvyv0k18pl3r9hjg";
   };
 
   pkgs = import nixpkgs { };
