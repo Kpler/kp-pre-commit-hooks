@@ -68,4 +68,5 @@
     entry: python -m kp_pre_commit_hooks.sops_shared_key_warning
     stages: [pre-commit]
     files: (\.enc(\.[a-z]+)?|\.encrypted(\.[a-z]+)?|\.encrypt|\.sops\.ya?ml)$
+    require_serial: true
     verbose: true
