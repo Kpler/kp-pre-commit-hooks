@@ -140,7 +140,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         admin_providers = args.admin_provider or DEFAULT_ADMIN_PROVIDERS
         warnings = check_files(args.filenames, shared_keys, admin_providers)
         if warnings:
-            print(f"WARNING: {len(warnings)} SOPS file(s) use a KMS key shared with other repositories:")
+            print(f"WARNING: {len(warnings)} file(s) use a KMS key shared with other repositories:")
             print("\n".join(warnings))
             print(
                 "Anyone who can use a shared key can read these secrets. Move them to a key dedicated to\n"

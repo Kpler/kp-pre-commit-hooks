@@ -42,7 +42,7 @@ def test_admin_stack_on_shared_key_listed_first(repo: Path, capsys: pytest.Captu
     assert main(["--shared-key", "11111111-1111-1111-1111-111111111111", app, idp]) == 0
 
     out = capsys.readouterr().out
-    assert "WARNING: 2 SOPS file(s)" in out
+    assert "WARNING: 2 file(s)" in out
     assert out.index(idp) < out.index(app)
     assert f"{idp} [administrative stack: okta]" in out
     assert f"  - {app}\n" in out
