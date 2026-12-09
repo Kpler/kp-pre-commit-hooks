@@ -144,7 +144,8 @@ def main(argv: Optional[list[str]] = None) -> int:
             print("\n".join(warnings))
             print(
                 "Anyone who can use a shared key can read these secrets. Move them to a key dedicated to\n"
-                "this repository (add it in .sops.yaml, run `sops updatekeys`), then rotate the values.\n"
+                "this repository: add it in .sops.yaml and run `sops updatekeys`, check that every reader\n"
+                "(Atlantis, CI) can use it, remove the shared key the same way, then rotate the values.\n"
                 "Files from administrative stacks come first. This check never blocks the commit."
             )
     except (Exception, SystemExit) as error:  # A warning-only hook must never fail the commit (bad args included).

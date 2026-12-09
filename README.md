@@ -93,7 +93,7 @@ A shared key lets everyone who can use it read every repository's secrets, so ea
 repos:
   # [...]
   - repo: https://github.com/Kpler/kp-pre-commit-hooks.git
-    rev: v0.64.0  # Use the latest version
+    rev: <latest tag>  # the first release that includes this hook
     hooks:
       # [...]
       - id: sops-shared-key-warning
