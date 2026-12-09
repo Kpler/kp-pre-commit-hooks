@@ -87,7 +87,7 @@ A shared key lets everyone who can use it read every repository's secrets, so ea
 
 - Reads only the SOPS metadata (the key ARNs). It never decrypts anything.
 - Files whose Terraform stack configures an administrative provider (by default `okta`, `auth0`, `github`, `twingate`, `wiz`, `cloudflare`, `snowflake`, `postgresql`, `mysql`, `clickhouse`) are listed first. Override the list with repeated `--admin-provider` arguments.
-- Always exits 0. It does nothing until at least one `--shared-key` (key id, key ARN or alias name) is configured.
+- Always exits 0. It does nothing until at least one `--shared-key` (key id, key ARN or alias name) is configured. Matching is a substring of the KMS ARNs recorded in each file, so pass the key id; an alias name only matches files encrypted through the alias ARN.
 
 ```yaml
 repos:
@@ -100,7 +100,7 @@ repos:
         args: [--shared-key, "<shared key id or ARN>"]
 ```
 
-To move a file to a dedicated key: add the key to `.sops.yaml`, run `sops updatekeys <file>`, check that every reader (Atlantis, CI) can use the new key, remove the shared key the same way, then rotate the secret values.
+To move a file to a dedicated key: add the key to `.sops.yaml`, run `sops updatekeys <file>`, check that every reader (Atlantis, CI) can use the new key, remove the shared key the same way, run `sops rotate -i <file>` (new data key), then rotate the secret values.
 
 [example of implementation]: https://github.com/Kpler/template-kafka-stream-msk/blob/main/src/ci/scala/schema_generator/VulcanSchemaGenerator.scala
 [sbt command]: https://github.com/Kpler/template-kafka-stream-msk/blob/main/build.sbt#L75

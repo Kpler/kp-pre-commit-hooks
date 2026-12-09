@@ -51,7 +51,7 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
         "--shared-key",
         action="append",
         default=[],
-        help="Shared KMS key to report: key id, key ARN or alias name (repeatable).",
+        help="Shared KMS key to report: key id or key ARN; an alias name only matches alias-encrypted files (repeatable).",
     )
     parser.add_argument(
         "--admin-provider",
@@ -145,7 +145,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             print(
                 "Anyone who can use a shared key can read these secrets. Move them to a key dedicated to\n"
                 "this repository: add it in .sops.yaml and run `sops updatekeys`, check that every reader\n"
-                "(Atlantis, CI) can use it, remove the shared key the same way, then rotate the values.\n"
+                "(Atlantis, CI) can use it, remove the shared key the same way, run `sops rotate -i`, then rotate the values.\n"
                 "Files from administrative stacks come first. This check never blocks the commit."
             )
     except (Exception, SystemExit) as error:  # A warning-only hook must never fail the commit (bad args included).
