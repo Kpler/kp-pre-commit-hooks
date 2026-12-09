@@ -60,3 +60,12 @@
     always_run: true
     pass_filenames: false
     files: \.tfvars$
+
+-   id: sops-shared-key-warning
+    name: Warn about SOPS secrets on a shared KMS key
+    description: Warning only. Lists SOPS files and .sops.yaml rules that use a KMS key shared with other repositories.
+    language: python
+    entry: python -m kp_pre_commit_hooks.sops_shared_key_warning
+    stages: [pre-commit]
+    files: (\.enc(\.[a-z]+)?|\.encrypted(\.[a-z]+)?|\.encrypt|\.sops\.ya?ml)$
+    verbose: true
