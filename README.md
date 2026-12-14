@@ -80,6 +80,28 @@ repos:
       - id: terraform-repo-compliance
 ```
 
+#### `sops-shared-key-warning`
+
+Warns, without blocking the commit, when committed SOPS files or `.sops.yaml` creation rules use a KMS key shared with other repositories.
+A shared key lets everyone who can use it read every repository's secrets, so each repository (ideally each stack and environment) should use its own key.
+
+- Reads only the SOPS metadata (the key ARNs). It never decrypts anything.
+- Files whose Terraform stack configures an administrative provider (by default `okta`, `auth0`, `github`, `twingate`, `wiz`, `cloudflare`, `snowflake`, `postgresql`, `mysql`, `clickhouse`) are listed first. Override the list with repeated `--admin-provider` arguments.
+- Always exits 0. It does nothing until at least one `--shared-key` (key id, key ARN or alias name) is configured. Matching is a substring of the KMS ARNs recorded in each file, so pass the key id; an alias name only matches files encrypted through the alias ARN.
+
+```yaml
+repos:
+  # [...]
+  - repo: https://github.com/Kpler/kp-pre-commit-hooks.git
+    rev: <latest tag>  # the first release that includes this hook
+    hooks:
+      # [...]
+      - id: sops-shared-key-warning
+        args: [--shared-key, "<shared key id or ARN>"]
+```
+
+To move a file to a dedicated key: add the key to `.sops.yaml`, run `sops updatekeys <file>`, check that every reader (Atlantis, CI) can use the new key, remove the shared key the same way, run `sops rotate -i <file>` (new data key), then rotate the secret values.
+
 [example of implementation]: https://github.com/Kpler/template-kafka-stream-msk/blob/main/src/ci/scala/schema_generator/VulcanSchemaGenerator.scala
 [sbt command]: https://github.com/Kpler/template-kafka-stream-msk/blob/main/build.sbt#L75
 
