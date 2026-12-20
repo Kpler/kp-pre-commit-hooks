@@ -80,6 +80,19 @@ repos:
       - id: terraform-repo-compliance
 ```
 
+#### `gitops-values-validation`
+
+Validates every `gitops/<application>/<service>/values-<env>-<instance>.yaml` against the JSON schema of the
+`platform-managed-chart` version it uses, and keeps the `$schema` header of the values files in sync with `Chart.yaml`.
+
+It also guards the External Secrets Operator migration to `external-secrets.io/v1` (PTFM-27123):
+
+- **Error:** a YAML file or Helm template tracked in the repository sets `apiVersion: external-secrets.io/v1beta1`
+  (or `v1alpha1`). Use `external-secrets.io/v1`; the spec fields are the same.
+- **Warning, for now:** a service instance pins `platform-managed-chart` below `0.1.355`, which still renders
+  ExternalSecrets as `v1beta1`. Bump to `0.1.384` or later: `0.1.355` to `0.1.383` reject full self-service secret paths. This becomes an error (`FAIL_ON_PMC_WITHOUT_EXTERNAL_SECRETS_V1`) once every
+  repository is migrated.
+
 #### `sops-shared-key-warning`
 
 Warns, without blocking the commit, when committed SOPS files or `.sops.yaml` creation rules use a KMS key shared with other repositories.

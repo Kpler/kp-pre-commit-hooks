@@ -1,5 +1,6 @@
 import json
 import re
+import subprocess
 import sys
 import textwrap
 from collections import defaultdict
@@ -91,6 +92,21 @@ ALLOWED_MAX_LOCAL_TOPIC_BYTES_BY_TOPIC_AND_ENV = {
         # Intentionally no prod config to test env-specific restrictions
     }
 }
+
+# External Secrets Operator removed the external-secrets.io/v1beta1 API (PTFM-27123).
+# A hardcoded legacy apiVersion always fails.
+LEGACY_EXTERNAL_SECRETS_API_REGEXP = re.compile(
+    r"^\s*apiVersion:\s*[\"']?external-secrets\.io/(?P<version>v1alpha1|v1beta1)[\"']?\s*(?:#.*)?$",
+    re.MULTILINE,
+)
+LEGACY_EXTERNAL_SECRETS_API_FILE_SUFFIXES = (".yaml", ".yml", ".tpl")
+# platform-managed-chart renders ExternalSecrets as external-secrets.io/v1 from this version on.
+PMC_EXTERNAL_SECRETS_V1_VERSION = "0.1.355"
+# 0.1.355 to 0.1.383 refuse full self-service secretsManagerPath values, so advise this one.
+PMC_EXTERNAL_SECRETS_V1_RECOMMENDED_VERSION = "0.1.384"
+# Older pins only warn until every repository is migrated; then set this to True.
+FAIL_ON_PMC_WITHOUT_EXTERNAL_SECRETS_V1 = False
+ESO_V1_DOC_URL = "https://kpler.atlassian.net/browse/PTFM-27123"
 
 ###############################################################################
 # Generic Helper functions and classes
@@ -283,6 +299,55 @@ class GitOpsRepository:
             for service_name, apps in service_to_apps.items()
             if len(apps) > 1
         ]
+
+
+    def iter_files(self) -> Iterator[Path]:
+        """Files tracked by git, or every file when the path is not a git checkout"""
+        try:
+            output = subprocess.run(
+                ["git", "-C", str(self.gitops_path), "ls-files", "-z"], capture_output=True, check=True
+            ).stdout
+            yield from (self.gitops_path / name for name in output.decode().split("\0") if name)
+        except (OSError, subprocess.CalledProcessError):
+            yield from (path for path in self.gitops_path.rglob("*") if ".git" not in path.parts and path.is_file())
+
+    def validate_no_legacy_external_secrets_api(self) -> list[SchemaValidationError]:
+        """Validate that no manifest or template hardcodes a removed External Secrets apiVersion"""
+        errors = []
+        for path in sorted(self.iter_files()):
+            if path.suffix not in LEGACY_EXTERNAL_SECRETS_API_FILE_SUFFIXES or not path.is_file():
+                continue
+            content = path.read_text(errors="replace")
+            for match in LEGACY_EXTERNAL_SECRETS_API_REGEXP.finditer(content):
+                line_number = content.count("\n", 0, match.start()) + 1
+                errors.append(
+                    SchemaValidationError(
+                        f"apiVersion external-secrets.io/{match['version']} is being removed from External Secrets Operator",
+                        location=f"{path.relative_to(self.gitops_path)}:{line_number}",
+                        hint=f"Use apiVersion: external-secrets.io/v1 instead; the spec fields are the same. Why: {ESO_V1_DOC_URL}",
+                    )
+                )
+        return errors
+
+    def find_pmc_without_external_secrets_v1(self) -> list[SchemaValidationError]:
+        """List service instances pinned to a platform-managed-chart that still renders external-secrets.io/v1beta1"""
+        found = {}
+        for config in self.iter_service_instances_config():
+            version = config.helm_chart.platform_managed_chart_version
+            try:
+                too_old = version and semver.VersionInfo.parse(version).compare(PMC_EXTERNAL_SECRETS_V1_VERSION) < 0
+            except ValueError:
+                continue
+            if too_old:
+                env_chart = config.path / f"Chart-{config.env}.yaml"
+                pinned_in = env_chart if env_chart.exists() and HelmChart.from_chart_file(env_chart).platform_managed_chart_version else config.path / "Chart.yaml"
+                found[(str(config.rel_path), config.env)] = SchemaValidationError(
+                    f"platform-managed-chart {version} renders ExternalSecrets as external-secrets.io/v1beta1, "
+                    "which is being removed from External Secrets Operator",
+                    location=f"{pinned_in.relative_to(self.gitops_path)} ({config.env})",
+                    hint=f"Bump platform-managed-chart to {PMC_EXTERNAL_SECRETS_V1_RECOMMENDED_VERSION} or later.",
+                )
+        return [found[key] for key in sorted(found)]
 
 
 @dataclass
@@ -719,6 +784,10 @@ if __name__ == "__main__":
 
         print("Checking repository-level constraints...")
         repo_errors = gitops_repository.validate_unique_service_names()
+        repo_errors += gitops_repository.validate_no_legacy_external_secrets_api()
+        legacy_chart_pins = gitops_repository.find_pmc_without_external_secrets_v1()
+        if FAIL_ON_PMC_WITHOUT_EXTERNAL_SECRETS_V1:
+            repo_errors += legacy_chart_pins
 
         if repo_errors:
             errors_found = True
@@ -727,6 +796,14 @@ if __name__ == "__main__":
                 print(textwrap.indent(format_error(error), prefix=" " * 2) + "\n")
         else:
             print(colorize("Repository constraints PASSED", "green"))
+
+        if legacy_chart_pins and not FAIL_ON_PMC_WITHOUT_EXTERNAL_SECRETS_V1:
+            print(f"\n{colorize('WARNING:', 'yellow')} {len(legacy_chart_pins)} service instance(s) still render external-secrets.io/v1beta1.")
+            print(f"  This will become an error once every repository is migrated. Why: {ESO_V1_DOC_URL}\n")
+            for warning in legacy_chart_pins:
+                print(f"  {colorize('WARNING:', 'yellow')} {warning.message}\n     at: {colorize(warning.location, bold=True)}")
+            print(f"\n  {colorize('Hint:', bold=True)} Bump platform-managed-chart to {PMC_EXTERNAL_SECRETS_V1_RECOMMENDED_VERSION} or later "
+                  f"(versions {PMC_EXTERNAL_SECRETS_V1_VERSION} to 0.1.383 reject full self-service secret paths).\n")
 
         # Individual service instance validations
         for service_instance_config in gitops_repository.iter_service_instances_config():
