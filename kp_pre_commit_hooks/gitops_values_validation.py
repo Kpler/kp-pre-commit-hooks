@@ -102,9 +102,11 @@ LEGACY_EXTERNAL_SECRETS_API_REGEXP = re.compile(
 LEGACY_EXTERNAL_SECRETS_API_FILE_SUFFIXES = (".yaml", ".yml", ".tpl")
 # platform-managed-chart renders ExternalSecrets as external-secrets.io/v1 from this version on.
 PMC_EXTERNAL_SECRETS_V1_VERSION = "0.1.355"
+# 0.1.355 to 0.1.383 refuse full self-service secretsManagerPath values, so advise this one.
+PMC_EXTERNAL_SECRETS_V1_RECOMMENDED_VERSION = "0.1.384"
 # Older pins only warn until every repository is migrated; then set this to True.
 FAIL_ON_PMC_WITHOUT_EXTERNAL_SECRETS_V1 = False
-ESO_V1_DOC_URL = "https://external-secrets.io/latest/introduction/deprecation-policy/"
+ESO_V1_DOC_URL = "https://kpler.atlassian.net/browse/PTFM-27123"
 
 ###############################################################################
 # Generic Helper functions and classes
@@ -320,9 +322,9 @@ class GitOpsRepository:
                 line_number = content.count("\n", 0, match.start()) + 1
                 errors.append(
                     SchemaValidationError(
-                        f"apiVersion external-secrets.io/{match['version']} is no longer served by External Secrets Operator",
+                        f"apiVersion external-secrets.io/{match['version']} is being removed from External Secrets Operator",
                         location=f"{path.relative_to(self.gitops_path)}:{line_number}",
-                        hint=f"Use apiVersion: external-secrets.io/v1 (same spec). More info at {ESO_V1_DOC_URL}",
+                        hint=f"Use apiVersion: external-secrets.io/v1 instead; the spec fields are the same. Why: {ESO_V1_DOC_URL}",
                     )
                 )
         return errors
@@ -337,11 +339,13 @@ class GitOpsRepository:
             except ValueError:
                 continue
             if too_old:
+                env_chart = config.path / f"Chart-{config.env}.yaml"
+                pinned_in = env_chart if env_chart.exists() and HelmChart.from_chart_file(env_chart).platform_managed_chart_version else config.path / "Chart.yaml"
                 found[(str(config.rel_path), config.env)] = SchemaValidationError(
                     f"platform-managed-chart {version} renders ExternalSecrets as external-secrets.io/v1beta1, "
-                    "which External Secrets Operator no longer serves",
-                    location=f"{config.rel_path} ({config.env})",
-                    hint=f"Bump platform-managed-chart to {PMC_EXTERNAL_SECRETS_V1_VERSION} or later.",
+                    "which is being removed from External Secrets Operator",
+                    location=f"{pinned_in.relative_to(self.gitops_path)} ({config.env})",
+                    hint=f"Bump platform-managed-chart to {PMC_EXTERNAL_SECRETS_V1_RECOMMENDED_VERSION} or later.",
                 )
         return [found[key] for key in sorted(found)]
 
@@ -795,10 +799,11 @@ if __name__ == "__main__":
 
         if legacy_chart_pins and not FAIL_ON_PMC_WITHOUT_EXTERNAL_SECRETS_V1:
             print(f"\n{colorize('WARNING:', 'yellow')} {len(legacy_chart_pins)} service instance(s) still render external-secrets.io/v1beta1.")
-            print("  This will become an error once every repository is migrated (PTFM-27123).\n")
+            print(f"  This will become an error once every repository is migrated. Why: {ESO_V1_DOC_URL}\n")
             for warning in legacy_chart_pins:
                 print(f"  {colorize('WARNING:', 'yellow')} {warning.message}\n     at: {colorize(warning.location, bold=True)}")
-            print(f"\n  {colorize('Hint:', bold=True)} Bump platform-managed-chart to {PMC_EXTERNAL_SECRETS_V1_VERSION} or later.\n")
+            print(f"\n  {colorize('Hint:', bold=True)} Bump platform-managed-chart to {PMC_EXTERNAL_SECRETS_V1_RECOMMENDED_VERSION} or later "
+                  f"(versions {PMC_EXTERNAL_SECRETS_V1_VERSION} to 0.1.383 reject full self-service secret paths).\n")
 
         # Individual service instance validations
         for service_instance_config in gitops_repository.iter_service_instances_config():

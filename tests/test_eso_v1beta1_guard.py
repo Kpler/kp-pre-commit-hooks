@@ -52,7 +52,8 @@ def test_chart_pins_older_than_0_1_355_are_listed_per_env(tmp_path: Path) -> Non
     pins = GitOpsRepository(tmp_path).find_pmc_without_external_secrets_v1()
 
     # THEN prod is listed once, dev is not
-    assert [pin.location for pin in pins] == ["gitops/app/svc (prod)"]
+    assert [pin.location for pin in pins] == ["gitops/app/svc/Chart.yaml (prod)"]
+    assert "0.1.384" in pins[0].hint
     assert "0.1.169" in pins[0].message
 
 
@@ -62,3 +63,14 @@ def test_chart_pin_at_0_1_355_passes(tmp_path: Path) -> None:
     write(service / "values-prod-main.yaml", "{}\n")
 
     assert GitOpsRepository(tmp_path).find_pmc_without_external_secrets_v1() == []
+
+
+def test_dev_pin_points_at_chart_dev_yaml(tmp_path: Path) -> None:
+    service = tmp_path / "gitops/app/svc"
+    write(service / "Chart.yaml", chart("0.1.384"))
+    write(service / "Chart-dev.yaml", chart("0.1.300"))
+    write(service / "values-dev-main.yaml", "{}\n")
+
+    pins = GitOpsRepository(tmp_path).find_pmc_without_external_secrets_v1()
+
+    assert [pin.location for pin in pins] == ["gitops/app/svc/Chart-dev.yaml (dev)"]
